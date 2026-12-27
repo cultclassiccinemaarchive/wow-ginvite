@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Guild Invite Helper</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at top, #2a1e10 0%, #0d0b08 70%);
+    color: #e8dcc0;
+    display: flex; justify-content: center;
+  }
+  .card {
+    width: 100%; max-width: 440px;
+    background: rgba(20, 16, 10, 0.92);
+    border: 2px solid #8a6d3b; border-radius: 12px;
+    padding: 28px 24px;
+    box-shadow: 0 0 40px rgba(255, 180, 60, 0.08);
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; color: #f8b700; letter-spacing: .5px; text-align: center; }
+  .sub { margin: 0 0 24px; text-align: center; color: #a8987a; font-size: 13px; }
+  #go {
+    width: 100%; padding: 22px; font-size: 20px; font-weight: 700;
+    color: #1a1206; background: linear-gradient(#ffd35c, #d9940f);
+    border: 2px solid #6b4a10; border-radius: 10px; cursor: pointer;
+    transition: transform .08s, filter .15s;
+  }
+  #go:hover { filter: brightness(1.08); }
+  #go:active { transform: scale(.98); }
+  #go:focus-visible { outline: 3px solid #fff3; outline-offset: 3px; }
+  .status { min-height: 48px; margin-top: 18px; text-align: center; font-size: 15px; }
+  .status code {
+    display: inline-block; margin-top: 6px; padding: 6px 10px;
+    background: #000a; border: 1px solid #3d3020; border-radius: 6px;
+    color: #9fe870; font-size: 16px; word-break: break-all;
+  }
+  .ok { color: #9fe870; } .err { color: #ff7a6b; }
+  .fallback { display: none; margin-top: 12px; }
+  .fallback.show { display: block; }
+  .fallback input {
+    width: 100%; padding: 12px; font-size: 16px;
+    background: #000a; color: #e8dcc0;
+    border: 1px solid #8a6d3b; border-radius: 8px;
+  }
+  .fallback p { margin: 0 0 6px; font-size: 13px; color: #a8987a; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #a8987a; margin: 26px 0 8px; display: flex; justify-content: space-between; }
+  h2 button { background: none; border: none; color: #a8987a; cursor: pointer; font-size: 12px; text-decoration: underline; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 10px; border-bottom: 1px solid #2a2216; font-size: 14px;
+  }
+  li button {
+    background: #2a2216; color: #e8dcc0; border: 1px solid #4a3a22;
+    border-radius: 5px; padding: 3px 8px; font-size: 12px; cursor: pointer;
+  }
+  .empty { color: #6d6150; font-size: 13px; padding: 6px 10px; }
+  .hint { margin-top: 20px; font-size: 12px; color: #6d6150; text-align: center; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>⚔️ Guild Invite Helper</h1>
+  <p class="sub">Copy a name in game → click the button → paste in chat</p>
+
+  <button id="go">Make /ginvite</button>
+
+  <div class="fallback" id="fallback">
+    <p>Your browser blocked clipboard reading. Paste the name here (Ctrl+V) and it will be converted automatically:</p>
+    <input id="manual" type="text" placeholder="Paste name here…" autocomplete="off" />
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <h2>Recent invites <button id="clear" type="button">clear</button></h2>
+  <ul id="history"></ul>
+
+  <p class="hint">Tip: press <b>Enter</b> or <b>Space</b> while this page is focused to trigger the button.</p>
+</main>
+
+<script>
+  const PREFIX = '/ginvite ';
+  const statusEl = document.getElementById('status');
+  const fallbackEl = document.getElementById('fallback');
+  const manualEl = document.getElementById('manual');
+  const historyEl = document.getElementById('history');
+  const HISTORY_KEY = 'ginvite-history';
+
+  // Clean a copied name: trim, drop any existing "/ginvite", collapse to first token.
+  // WoW names can't contain spaces; "Name-Realm" is kept intact.
+  function cleanName(raw) {
+    let s = (raw || '').trim().replace(/^\/(ginvite|ginv|guildinvite)\s+/i, '');
+    s = s.split(/\s+/)[0] || '';
+    return s.replace(/[\[\]<>"']/g, '');
+  }
+
+  function setStatus(html, cls) {
+    statusEl.className = 'status ' + (cls || '');
+    statusEl.innerHTML = html;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  async function writeClipboard(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Legacy fallback
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    }
+  }
+
+  async function convert(raw) {
+    const name = cleanName(raw);
+    if (!name) {
+      setStatus('Clipboard is empty — copy a player name first.', 'err');
+      return;
+    }
+    const cmd = PREFIX + name;
+    if (await writeClipboard(cmd)) {
+      setStatus('✅ Copied to clipboard:<br><code>' + escapeHtml(cmd) + '</code>', 'ok');
+      addHistory(name);
+    } else {
+      setStatus('Could not write to clipboard. Copy this manually:<br><code>' + escapeHtml(cmd) + '</code>', 'err');
+    }
+  }
+
+  async function run() {
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('unsupported');
+      const text = await navigator.clipboard.readText();
+      fallbackEl.classList.remove('show');
+      await convert(text);
+    } catch (e) {
+      fallbackEl.classList.add('show');
+      manualEl.value = '';
+      manualEl.focus();
+      setStatus('');
+    }
+  }
+
+  manualEl.addEventListener('paste', e => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text');
+    manualEl.value = text;
+    convert(text);
+  });
+  manualEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); convert(manualEl.value); }
+  });
+
+  document.getElementById('go').addEventListener('click', run);
+  document.addEventListener('keydown', e => {
+    if (e.target === manualEl || e.target.tagName === 'BUTTON') return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); }
+  });
+
+  // History
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
+  }
+  function addHistory(name) {
+    const h = loadHistory().filter(n => n.toLowerCase() !== name.toLowerCase());
+    h.unshift(name);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(h.slice(0, 15)));
+    renderHistory();
+  }
+  function renderHistory() {
+    const h = loadHistory();
+    historyEl.innerHTML = h.length ? '' : '<li class="empty">No invites yet.</li>';
+    h.forEach(name => {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = name;
+      const btn = document.createElement('button');
+      btn.textContent = 'Copy again';
+      btn.onclick = () => convert(name);
+      li.append(span, btn);
+      historyEl.appendChild(li);
+    });
+  }
+  document.getElementById('clear').onclick = () => { localStorage.removeItem(HISTORY_KEY); renderHistory(); };
+  renderHistory();
+</script>
+</body>
+</html>
