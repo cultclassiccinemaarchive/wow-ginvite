@@ -138,10 +138,11 @@
   const fallbackEl = document.getElementById('fallback');
   const manualEl = document.getElementById('manual');
 
-  // Trim, drop an existing /ginvite, keep the first token (WoW names have no spaces; Name-Realm is kept).
+  // Use the first line, drop an existing /ginvite, keep every word (e.g. "First Last"), collapse extra spaces.
   function cleanName(raw) {
-    let s = (raw || '').trim().replace(/^\/(ginvite|ginv|guildinvite)\s+/i, '');
-    return (s.split(/\s+/)[0] || '').replace(/[\[\]<>"']/g, '');
+    let s = ((raw || '').trim().split(/\r?\n/)[0] || '').trim();
+    s = s.replace(/^\/(ginvite|ginv|guildinvite)\s+/i, '');
+    return s.replace(/[\[\]<>"']/g, '').replace(/\s+/g, ' ').trim();
   }
 
   function esc(s) {
