@@ -1,4 +1,4 @@
-## Interface: 11507
+## Interface: 16001
 ## Title: |cffffd100Quick|r GInvite
 ## Notes: One-button guild invites. Paste a name (Ctrl+V) or target a player, then click Invite.
 ## Author: cultclassiccinemaarchive
