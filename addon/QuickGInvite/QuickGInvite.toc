@@ -1,0 +1,8 @@
+## Interface: 11507
+## Title: |cffffd100Quick|r GInvite
+## Notes: One-button guild invites. Paste a name (Ctrl+V) or target a player, then click Invite.
+## Author: cultclassiccinemaarchive
+## Version: 1.0.0
+## SavedVariables: QuickGInviteDB
+
+QuickGInvite.lua
